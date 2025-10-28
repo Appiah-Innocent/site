@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WeChat Message Handler</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: #2c3e50;
+            color: white;
+            padding: 25px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2.2rem;
+            margin-bottom: 10px;
+        }
+        
+        .header .status {
+            display: inline-block;
+            background: #27ae60;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            margin-top: 10px;
+        }
+        
+        .header .status.waiting {
+            background: #f39c12;
+        }
+        
+        .header .status.error {
+            background: #e74c3c;
+        }
+        
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0;
+        }
+        
+        @media (max-width: 768px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .panel {
+            padding: 25px;
+            border-right: 1px solid #eee;
+        }
+        
+        .panel:last-child {
+            border-right: none;
+        }
+        
+        .panel h2 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #3498db;
+        }
+        
+        .message-box {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+            min-height: 120px;
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+            flex: 1;
+            min-width: 120px;
+        }
+        
+        button:hover {
+            background: #2980b9;
+            transform: translateY(-2px);
+        }
+        
+        button.success {
+            background: #27ae60;
+        }
+        
+        button.success:hover {
+            background: #219a52;
+        }
+        
+        button.warning {
+            background: #f39c12;
+        }
+        
+        button.warning:hover {
+            background: #e67e22;
+        }
+        
+        .log-container {
+            background: #2c3e50;
+            color: #ecf0f1;
+            padding: 20px;
+            border-top: 3px solid #3498db;
+        }
+        
+        .log-title {
+            display: flex;
+            justify-content: between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        .log-title h3 {
+            color: #ecf0f1;
+        }
+        
+        .log-entries {
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 0.8rem;
+        }
+        
+        .log-entry {
+            padding: 8px 12px;
+            margin: 5px 0;
+            border-radius: 4px;
+            border-left: 4px solid #3498db;
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .log-entry.success {
+            border-left-color: #27ae60;
+            background: rgba(39, 174, 96, 0.1);
+        }
+        
+        .log-entry.error {
+            border-left-color: #e74c3c;
+            background: rgba(231, 76, 60, 0.1);
+        }
+        
+        .log-entry.warning {
+            border-left-color: #f39c12;
+            background: rgba(243, 156, 18, 0.1);
+        }
+        
+        .timestamp {
+            color: #bdc3c7;
+            font-size: 0.7rem;
+            margin-right: 10px;
+        }
+        
+        .url-info {
+            background: #e8f4fd;
+            border: 1px solid #b3d9f7;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+            font-size: 0.85rem;
+        }
+        
+        .url-info code {
+            background: #d1ecf1;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>WeChat Message Handler</h1>
+            <p>Automatically handles WeChat URL verification and message processing</p>
+            <div class="status waiting" id="globalStatus">🟡 Waiting for requests...</div>
+        </div>
+        
+        <div class="content">
+            <div class="panel">
+                <h2>URL Verification</h2>
+                <div class="url-info">
+                    <strong>WeChat will send verification requests to:</strong><br>
+                    <code>GET /?signature=xxx&timestamp=xxx&nonce=xxx&echostr=xxx</code>
+                </div>
+                
+                <div class="controls">
+                    <button onclick="simulateWeChatVerification()" class="success">
+                        Simulate WeChat Verification
+                    </button>
+                    <button onclick="clearVerification()" class="warning">
+                        Clear Verification
+                    </button>
+                </div>
+                
+                <h3>Received Verification Request:</h3>
+                <div class="message-box" id="verificationRequest">
+                    No verification request received yet...
+                </div>
+                
+                <h3>Verification Response:</h3>
+                <div class="message-box" id="verificationResponse">
+                    No response generated yet...
+                </div>
+            </div>
+            
+            <div class="panel">
+                <h2>Message Handling</h2>
+                <div class="url-info">
+                    <strong>WeChat will send messages via:</strong><br>
+                    <code>POST / (XML format)</code>
+                </div>
+                
+                <div class="controls">
+                    <button onclick="simulateWeChatMessage()" class="success">
+                        Simulate WeChat Message
+                    </button>
+                    <button onclick="clearMessages()" class="warning">
+                        Clear Messages
+                    </button>
+                </div>
+                
+                <h3>Received Message:</h3>
+                <div class="message-box" id="receivedMessage">
+                    No message received yet...
+                </div>
+                
+                <h3>Reply Message:</h3>
+                <div class="message-box" id="replyMessage">
+                    No reply generated yet...
+                </div>
+            </div>
+        </div>
+        
+        <div class="log-container">
+            <div class="log-title">
+                <h3>Activity Log</h3>
+                <button onclick="clearLog()" style="flex: 0; min-width: auto; padding: 8px 12px;">
+                    Clear Log
+                </button>
+            </div>
+            <div class="log-entries" id="activityLog">
+                <div class="log-entry">
+                    <span class="timestamp" id="currentTimestamp"></span>
+                    System initialized and ready to handle requests
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const WECHAT_TOKEN = 'nq0JvcNVtKs6CGoJ'; // Your WeChat token
+        
+        // State management
+        let requestCount = 0;
+        
+        // Utility functions
+        function log(message, type = 'info') {
+            const logContainer = document.getElementById('activityLog');
+            const timestamp = new Date().toLocaleTimeString();
+            
+            const logEntry = document.createElement('div');
+            logEntry.className = `log-entry ${type}`;
+            logEntry.innerHTML = `<span class="timestamp">${timestamp}</span> ${message}`;
+            
+            logContainer.appendChild(logEntry);
+            logContainer.scrollTop = logContainer.scrollHeight;
+            
+            console.log(`[${type.toUpperCase()}] ${message}`);
+        }
+        
+        function updateGlobalStatus(message, type = 'waiting') {
+            const statusElement = document.getElementById('globalStatus');
+            statusElement.textContent = message;
+            statusElement.className = `status ${type}`;
+            
+            // Update favicon or title for visibility
+            document.title = `WeChat Handler - ${message}`;
+        }
+        
+        // WeChat URL verification handler
+        function handleWeChatVerification(params) {
+            requestCount++;
+            log(`Received URL verification request #${requestCount}`, 'success');
+            
+            // Display received parameters
+            const requestDisplay = JSON.stringify(params, null, 2);
+            document.getElementById('verificationRequest').textContent = requestDisplay;
+            
+            // Verify signature
+            const { signature, timestamp, nonce, echostr } = params;
+            const sorted = [WECHAT_TOKEN, timestamp, nonce].sort().join('');
+            
+            // SHA1 hash calculation (simplified for browser)
+            const calculatedSignature = CryptoJS.SHA1(sorted).toString();
+            
+            let response;
+            if (calculatedSignature === signature) {
+                response = echostr;
+                log('✓ URL verification successful - Signature valid', 'success');
+                updateGlobalStatus('✅ URL Verified Successfully', 'success');
+            } else {
+                response = 'Invalid signature';
+                log('✗ URL verification failed - Invalid signature', 'error');
+                updateGlobalStatus('❌ URL Verification Failed', 'error');
+            }
+            
+            // Display response
+            document.getElementById('verificationResponse').textContent = response;
+            
+            // In a real server environment, this would be the HTTP response
+            return response;
+        }
+        
+        // WeChat message handler
+        function handleWeChatMessage(xmlData) {
+            requestCount++;
+            log(`Received WeChat message #${requestCount}`, 'success');
+            
+            // Display received message
+            document.getElementById('receivedMessage').textContent = xmlData;
+            
+            try {
+                // Parse XML (simplified parsing - in production use DOMParser)
+                const toUserMatch = xmlData.match(/<ToUserName><!\[CDATA\[(.*?)\]\]><\/ToUserName>/);
+                const fromUserMatch = xmlData.match(/<FromUserName><!\[CDATA\[(.*?)\]\]><\/FromUserName>/);
+                const msgTypeMatch = xmlData.match(/<MsgType><!\[CDATA\[(.*?)\]\]><\/MsgType>/);
+                const contentMatch = xmlData.match(/<Content><!\[CDATA\[(.*?)\]\]><\/Content>/);
+                const msgIdMatch = xmlData.match(/<MsgId>(.*?)<\/MsgId>/);
+                
+                const toUser = toUserMatch ? toUserMatch[1] : 'unknown';
+                const fromUser = fromUserMatch ? fromUserMatch[1] : 'unknown';
+                const msgType = msgTypeMatch ? msgTypeMatch[1] : 'unknown';
+                const content = contentMatch ? contentMatch[1] : 'No content';
+                const msgId = msgIdMatch ? msgIdMatch[1] : 'unknown';
+                
+                log(`Processing ${msgType} message from ${fromUser}: "${content}"`, 'info');
+                
+                // Generate reply based on message type
+                const reply = generateWeChatReply(fromUser, toUser, msgType, content);
+                document.getElementById('replyMessage').textContent = reply;
+                
+                updateGlobalStatus('✅ Message Processed', 'success');
+                log('✓ Reply generated successfully', 'success');
+                
+                return reply;
+                
+            } catch (error) {
+                const errorMsg = `Error processing message: ${error.message}`;
+                log(errorMsg, 'error');
+                updateGlobalStatus('❌ Message Processing Error', 'error');
+                return errorMsg;
+            }
+        }
+        
+        // Generate WeChat XML reply
+        function generateWeChatReply(fromUser, toUser, msgType, content) {
+            const currentTime = Math.floor(Date.now() / 1000);
+            
+            let replyContent = '';
+            switch (msgType) {
+                case 'text':
+                    if (content.includes('hello') || content.includes('hi')) {
+                        replyContent = 'Hello! How can I help you today?';
+                    } else if (content.includes('time')) {
+                        replyContent = `Current time is: ${new Date().toLocaleString()}`;
+                    } else {
+                        replyContent = `You said: "${content}". Thanks for your message!`;
+                    }
+                    break;
+                case 'event':
+                    replyContent = 'Event received successfully';
+                    break;
+                default:
+                    replyContent = `Received your ${msgType} type message`;
+            }
+            
+            const replyXml = `<xml>
+  <ToUserName><![CDATA[${fromUser}]]></ToUserName>
+  <FromUserName><![CDATA[${toUser}]]></FromUserName>
+  <CreateTime>${currentTime}</CreateTime>
+  <MsgType><![CDATA[text]]></MsgType>
+  <Content><![CDATA[${replyContent}]]></Content>
+</xml>`;
+            
+            return replyXml;
+        }
+        
+        // Auto-handle URL parameters (for verification)
+        function checkUrlParameters() {
+            const urlParams = new URLSearchParams(window.location.search);
+            
+            if (urlParams.has('echostr')) {
+                const params = {
+                    signature: urlParams.get('signature') || '',
+                    timestamp: urlParams.get('timestamp') || '',
+                    nonce: urlParams.get('nonce') || '',
+                    echostr: urlParams.get('echostr') || ''
+                };
+                
+                log('Auto-detected WeChat verification parameters in URL', 'warning');
+                setTimeout(() => {
+                    handleWeChatVerification(params);
+                }, 1000);
+            }
+        }
+        
+        // Simulation functions
+        function simulateWeChatVerification() {
+            const mockParams = {
+                signature: 'a24755e8653efd28789529795995d595d500a45a',
+                timestamp: Math.floor(Date.now() / 1000).toString(),
+                nonce: Math.floor(Math.random() * 1000000).toString(),
+                echostr: '1945994295791740919'
+            };
+            
+            log('Simulating WeChat URL verification...', 'warning');
+            handleWeChatVerification(mockParams);
+        }
+        
+        function simulateWeChatMessage() {
+            const mockXml = `<xml>
+  <ToUserName><![CDATA[toUser]]></ToUserName>
+  <FromUserName><![CDATA[fromUser]]></FromUserName>
+  <CreateTime>${Math.floor(Date.now() / 1000)}</CreateTime>
+  <MsgType><![CDATA[text]]></MsgType>
+  <Content><![CDATA[Hello, this is a test message!]]></Content>
+  <MsgId>1234567890123456</MsgId>
+  <MsgDataId>xxxx</MsgDataId>
+  <Idx>xxxx</Idx>
+</xml>`;
+            
+            log('Simulating WeChat message...', 'warning');
+            handleWeChatMessage(mockXml);
+        }
+        
+        // Clear functions
+        function clearVerification() {
+            document.getElementById('verificationRequest').textContent = 'No verification request received yet...';
+            document.getElementById('verificationResponse').textContent = 'No response generated yet...';
+            log('Cleared verification data', 'info');
+        }
+        
+        function clearMessages() {
+            document.getElementById('receivedMessage').textContent = 'No message received yet...';
+            document.getElementById('replyMessage').textContent = 'No reply generated yet...';
+            log('Cleared message data', 'info');
+        }
+        
+        function clearLog() {
+            document.getElementById('activityLog').innerHTML = '';
+            const timestamp = new Date().toLocaleTimeString();
+            document.getElementById('activityLog').innerHTML = 
+                `<div class="log-entry"><span class="timestamp">${timestamp}</span> Log cleared</div>`;
+        }
+        
+        // Server simulation (for demonstration)
+        function simulateIncomingRequest() {
+            // Randomly simulate incoming requests for demo purposes
+            if (Math.random() < 0.3) { // 30% chance
+                setTimeout(() => {
+                    if (Math.random() < 0.5) {
+                        simulateWeChatVerification();
+                    } else {
+                        simulateWeChatMessage();
+                    }
+                }, Math.random() * 5000 + 2000);
+            }
+        }
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            log('WeChat Message Handler initialized', 'success');
+            updateGlobalStatus('🟢 System Ready', 'success');
+            
+            // Check if URL has WeChat verification parameters
+            checkUrlParameters();
+            
+            // Start demo mode (comment out in production)
+            setInterval(simulateIncomingRequest, 10000);
+            
+            // Update timestamp every second
+            setInterval(() => {
+                document.getElementById('currentTimestamp').textContent = new Date().toLocaleTimeString();
+            }, 1000);
+        });
+        
+        // Export handlers for server use (in real implementation)
+        window.WeChatHandlers = {
+            handleVerification: handleWeChatVerification,
+            handleMessage: handleWeChatMessage
+        };
+    </script>
+    
+    <!-- Include CryptoJS for SHA1 hashing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+</body>
+</html>
